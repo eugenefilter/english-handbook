@@ -38,11 +38,57 @@ if(byId.has(id)){const t=byId.get(id);state.open.add(t.group);showTopic(t);docum
 nav();setToc();closeMenu();window.scrollTo(0,0);
 const active=$('nav').querySelector('.nav-link.active');if(active){const sb=$('sidebar');if(active.offsetTop<sb.scrollTop||active.offsetTop>sb.scrollTop+sb.clientHeight-45)sb.scrollTop=Math.max(0,active.offsetTop-130)}
 }
-const normalize=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[’‘]/g,"'").replace(/[^a-zа-я0-9'\s]/g,' ').replace(/\s+/g,' ').trim();
-const index=topics.map(t=>({t,primary:normalize(t.title+' '+t.meaning),text:normalize([t.title,t.meaning,t.rule,...t.notes,...t.examples.flat(),t.mistake,groupMap.get(t.group).title].join(' '))}));
+const normalize=s=>String(s??'').toLowerCase().replace(/ё/g,'е').replace(/[’‘]/g,"'").replace(/[^a-zа-я0-9'\s]/g,' ').replace(/\s+/g,' ').trim();
+const words=s=>normalize(s).split(' ').filter(Boolean);
+const stopWords=new Set('я ты он она оно мы вы они меня тебя его ее нас вас их мой моя мои твой наш ваш это этот эта эти тот та те той того такой как что кто чем к с со в во на по у от до за из для о об при через и или а но же ли бы не ни be am is are was were the a an of in on at for and or to i you he she we they it my your our their'.split(' '));
+const commonPrefix=(a,b)=>{let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;return i};
+function tokenWeight(term,token){
+ if(term===token)return 1;
+ if(term.length>=3&&token.startsWith(term))return .88;
+ if(/^[а-я]+$/.test(term)&&/^[а-я]+$/.test(token)){
+   const shared=commonPrefix(term,token);
+   if(shared>=5&&shared>=Math.ceil(Math.min(term.length,token.length)*.60))return .75;
+ }
+ return 0;
+}
+const index=topics.map(t=>{
+ const primary=normalize(t.title+' '+t.meaning), detail=normalize([t.rule,...t.notes,...t.examples.flat(),t.mistake,groupMap.get(t.group).title].join(' '));
+ return {t,title:normalize(t.title),primary,detail,pWords:words(primary),dWords:words(detail)};
+});
+function rankTopics(raw){
+ const q=normalize(raw);if(!q)return [];
+ const all=words(q),significant=[...new Set(all.filter(w=>!stopWords.has(w)))];
+ const terms=significant.length?significant:all;
+ const hasConditional=/(?:^|\s)(?:если бы|(?:я|ты|он|она|мы|вы|они) бы(?: не)?|бы не)(?:\s|$)/.test(q);
+ const hasPast=/(?:^|\s)(?:вчера|раньше|утром|назад|прошл[а-я]*)(?:\s|$)/.test(q);
+ const pastConditional=hasConditional&&hasPast;
+ return index.map(({t,title,primary,detail,pWords,dWords})=>{
+   let score=0, matched=0;
+   for(const term of terms){
+     let p=0,d=0;
+     for(const token of pWords)p=Math.max(p,tokenWeight(term,token));
+     for(const token of dWords)d=Math.max(d,tokenWeight(term,token));
+     if(p||d){matched++;score+=p?18*p:4*d}
+   }
+   if(title===q)score+=100;
+   else if(title.includes(q))score+=35;
+   if(primary.includes(q))score+=28;
+   else if((' '+detail+' ').includes(' '+q+' '))score+=15;
+   if(hasConditional){
+     if(t.id==='third-conditional')score+=pastConditional?25:10;
+     if(t.id==='second-conditional')score+=pastConditional?5:10;
+     if(t.id==='conditionals-compare')score+=pastConditional?10:12;
+   }
+   if(!significant.length&&!hasConditional&&!primary.includes(q)&&!detail.includes(q))return null;
+   if(!matched&&!score)return null;
+   // For multiword queries, prefer relevant lexical matches without requiring every word in one article.
+   score+=matched/terms.length*6;
+   return {t,score,matched};
+ }).filter(Boolean).sort((a,b)=>b.score-a.score||b.matched-a.matched).slice(0,24);
+}
 function search(){
-const q=normalize($('query').value);if(!q){$('results').innerHTML='<p class="empty">Введи слово или фразу. Например: <b>Past Perfect</b>, <b>привыкнуть</b>, <b>from scratch</b>.</p>';return}
-const terms=q.split(' ');const matches=index.map(({t,primary,text})=>{let score=0;for(const term of terms){if(primary.includes(term))score+=5;else if(text.includes(term))score+=1;else return null}if(primary.includes(q))score+=12;return {t,score}}).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,24);
+const q=normalize($('query').value);if(!q){$('results').innerHTML='<p class="empty">Введи слово или фразу. Например: <b>Past Perfect</b>, <b>привыкнуть</b>, <b>мы бы не столкнулись</b>.</p>';return}
+const matches=rankTopics(q);
 $('results').innerHTML=matches.length?matches.map(({t})=>'<a class="result" href="'+hash(t.id)+'"><b>'+esc(t.title)+'</b><small>'+esc(t.meaning)+' · '+esc(groupMap.get(t.group).title)+'</small></a>').join(''):'<p class="empty">Ничего не найдено. Попробуй другое слово или более короткую фразу.</p>';
 }
 function openSearch(){if(!$('searchDialog').open)$('searchDialog').showModal();$('query').focus();search()}
