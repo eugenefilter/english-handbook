@@ -6,7 +6,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const hash=id=>'#'+encodeURIComponent(id);
 const state={id:'home',open:new Set(['tenses'])};
 const icons={clock:'◷',branch:'⌘',layers:'▤',message:'◫',book:'Aa',check:'✓'};
-function nav(){ $('nav').innerHTML='<a class="nav-home '+(state.id==='home'?'active':'')+'" href="#home" '+(state.id==='home'?'aria-current="page"':'')+'>⌂ &nbsp; Обзор</a>'+groups.map(g=>{
+function nav(){ $('nav').innerHTML='<a class="nav-home '+(state.id==='home'?'active':'')+'" href="#home" '+(state.id==='home'?'aria-current="page"':'')+'>⌂ &nbsp; Обзор</a>'+ '<a class="nav-home '+(state.id==='review'?'active':'')+'" href="#review">↻ &nbsp; Повторение</a>'+groups.map(g=>{
 const ts=topics.filter(t=>t.group===g.id);const active=state.open.has(g.id);
 return '<div><button class="nav-group" data-group="'+g.id+'" aria-expanded="'+active+'">'+esc(g.title)+'<span class="chevron">⌄</span></button><div class="nav-links" '+(!active?'hidden':'')+'><a class="nav-link '+(state.id===g.id?'active':'')+'" href="'+hash(g.id)+'">Все темы</a>'+ts.map(t=>'<a class="nav-link '+(state.id===t.id?'active':'')+'" href="'+hash(t.id)+'" '+(state.id===t.id?'aria-current="page"':'')+'>'+esc(t.title)+'</a>').join('')+'</div></div>';
 }).join('');
@@ -21,6 +21,23 @@ $('article').innerHTML='<div class="hero"><h1>Английский A2–B1</h1><
 section('groups','Разделы','<div class="group-grid">'+groups.map(g=>'<a class="group-card" href="'+hash(g.id)+'"><div class="group-icon" aria-hidden="true">'+icons[g.icon]+'</div><h3>'+esc(g.title)+'</h3><p>'+esc(g.description)+'</p><small>'+topics.filter(t=>t.group===g.id).length+' '+pluralTopics(topics.filter(t=>t.group===g.id).length)+'</small></a>').join('')+'</div>')+
 section('review','Стоит повторить','<div class="quick-list">'+['perfect-vs-past','conditionals-compare','used-to','figure-out','manage-to','mistake-bass'].map(id=>listLink(byId.get(id))).join('')+'</div>');
 }
+
+function showReview(){
+ $('article').innerHTML=crumbs(null,'Повторение')+'<h1>Повторение</h1><p class="subtitle">Выбери урок и проверь себя. Нажми на карточку, чтобы увидеть значение и пример.</p><div class="review-filters" style="display:flex;flex-wrap:wrap;gap:12px"><label>Урок <select id="reviewLesson"><option value="">Все уроки</option>'+reviewLessons.slice().reverse().map(l=>'<option value="'+l.id+'">Lesson '+l.id+' — '+esc(l.title)+'</option>').join('')+'</select></label><label>Период <select id="reviewDate"><option value="">Все даты</option><option value="1">Сегодня</option><option value="7">7 дней</option><option value="30">30 дней</option></select></label><label>Тип <select id="reviewType"><option value="">Всё</option><option value="vocab">Слова</option><option value="phrases">Выражения</option><option value="grammar">Грамматика</option></select></label></div><p id="reviewCount" aria-live="polite"></p><div id="reviewList" class="example-list"></div>';
+ const render=()=>{
+ const lesson=$('reviewLesson').value,period=Number($('reviewDate').value),type=$('reviewType').value;
+ const now=new Date();const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+ const selected=reviewLessons.filter(l=>{const d=new Date(l.date+'T00:00:00');const days=Math.round((today-d)/86400000);return (!lesson||String(l.id)===lesson)&&(!period||(days>=0&&days<period))});
+ const ids=[...new Set(selected.flatMap(l=>l.topics))];
+ const ts=ids.map(id=>byId.get(id)).filter(t=>t&&(!type||(type==='grammar'?!['vocab','phrases'].includes(t.group):t.group===type)));
+ $('reviewCount').textContent=ts.length+' '+pluralTopics(ts.length);
+ $('reviewList').innerHTML=ts.length?ts.map(t=>'<div class="example"><details><summary style="cursor:pointer;font-weight:650" lang="en">'+esc(t.title)+'</summary><p class="example-ru">'+esc(t.meaning)+'</p><p class="example-en" lang="en">'+esc(t.examples[0]?.[0]||t.rule)+'</p><p class="example-ru">'+esc(t.examples[0]?.[1]||'')+'</p></details><a style="color:var(--accent);font-size:.85rem" href="'+hash(t.id)+'">Открыть статью →</a></div>').join(''):'<p class="empty">Нет материала для выбранных фильтров.</p>';
+ };
+ ['reviewLesson','reviewDate','reviewType'].forEach(id=>{$(id).style.cssText='font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px;max-width:100%';$(id).onchange=render});
+ if(reviewLessons.length)$('reviewLesson').value=String(reviewLessons[reviewLessons.length-1].id);
+ render();
+}
+
 function showGroup(g){$('article').innerHTML=crumbs(g)+'<h1>'+esc(g.title)+'</h1><p class="subtitle">'+esc(g.description)+'</p>'+section('topics','Все темы','<div class="topic-list">'+topics.filter(t=>t.group===g.id).map(listLink).join('')+'</div>')}
 function showTopic(t){
 const g=groupMap.get(t.group),i=topics.indexOf(t);
@@ -33,8 +50,8 @@ section('examples','Примеры','<div class="example-list">'+t.examples.map(
 }
 function setToc(){const sections=Array.from($('article').querySelectorAll('[id^="sec-"]'));$('toc').innerHTML=sections.length?'<strong>На этой странице</strong>'+sections.map(s=>'<a href="#" data-section="'+s.id+'">'+esc(s.querySelector('h2,.formula-label').textContent)+'</a>').join(''):'';$('toc').querySelectorAll('[data-section]').forEach(a=>a.onclick=e=>{e.preventDefault();$(a.dataset.section).scrollIntoView({block:'start'})})}
 function closeMenu(){ $('sidebar').classList.remove('open');$('overlay').hidden=true;$('menuToggle').setAttribute('aria-expanded','false')}
-function route(){let id;try{id=decodeURIComponent(location.hash.slice(1))||'home'}catch{id='home'};if(!byId.has(id)&&!groupMap.has(id))id='home';state.id=id;
-if(byId.has(id)){const t=byId.get(id);state.open.add(t.group);showTopic(t);document.title=t.title+' — English Handbook'}else if(groupMap.has(id)){state.open.add(id);showGroup(groupMap.get(id));document.title=groupMap.get(id).title+' — English Handbook'}else{showHome();document.title='English Handbook — A2–B1'}
+function route(){let id;try{id=decodeURIComponent(location.hash.slice(1))||'home'}catch{id='home'};if(id!=='review'&&!byId.has(id)&&!groupMap.has(id))id='home';state.id=id;
+if(id==='review'){showReview();document.title='Повторение — English Handbook'}else if(byId.has(id)){const t=byId.get(id);state.open.add(t.group);showTopic(t);document.title=t.title+' — English Handbook'}else if(groupMap.has(id)){state.open.add(id);showGroup(groupMap.get(id));document.title=groupMap.get(id).title+' — English Handbook'}else{showHome();document.title='English Handbook — A2–B1'}
 nav();setToc();closeMenu();window.scrollTo(0,0);
 const active=$('nav').querySelector('.nav-link.active');if(active){const sb=$('sidebar');if(active.offsetTop<sb.scrollTop||active.offsetTop>sb.scrollTop+sb.clientHeight-45)sb.scrollTop=Math.max(0,active.offsetTop-130)}
 }
