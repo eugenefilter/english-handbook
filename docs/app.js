@@ -41,7 +41,7 @@ function showReview(){
 function showGroup(g){$('article').innerHTML=crumbs(g)+'<h1>'+esc(g.title)+'</h1><p class="subtitle">'+esc(g.description)+'</p>'+section('topics','Все темы','<div class="topic-list">'+topics.filter(t=>t.group===g.id).map(listLink).join('')+'</div>')}
 function showTopic(t){
 const g=groupMap.get(t.group),i=topics.indexOf(t);
-$('article').innerHTML=crumbs(g,t.title)+'<h1>'+esc(t.title)+'</h1><p class="subtitle">'+esc(t.meaning)+'</p><div class="formula" id="sec-formula"><span class="formula-label">Формула</span><code>'+esc(t.rule)+'</code></div>'+
+$('article').innerHTML=crumbs(g,t.title)+'<h1>'+esc(t.title)+'</h1>'+(t.ipa?'<p class="ipa" lang="en" style="font-size:1.04rem;color:var(--muted);margin:0 0 .4rem" title="American English IPA">'+esc(t.ipa)+'</p>':'')+'<p class="subtitle">'+esc(t.meaning)+'</p><div class="formula" id="sec-formula"><span class="formula-label">Формула</span><code>'+esc(t.rule)+'</code></div>'+
 section('usage','Когда использовать','<ul class="notes">'+t.notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>')+
 section('examples','Примеры','<div class="example-list">'+t.examples.map(([en,ru])=>'<div class="example"><div class="example-en" lang="en">'+esc(en)+'</div><div class="example-ru">'+esc(ru)+'</div></div>').join('')+'</div>')+
 (t.mistake?section('mistakes','На что обратить внимание','<div class="mistake"><strong>Ошибка / различие</strong><p>'+esc(t.mistake)+'</p></div>'):'')+
